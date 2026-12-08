@@ -1,0 +1,88 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  pre-commit:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run centralized pre-commit
+        shell: bash
+        run: |
+          CONFIG="${HOME}/.config/pre-commit/config.yaml"
+          if [ ! -f "$CONFIG" ]; then
+            echo "Centralized pre-commit config not found at $CONFIG; skipping."
+            exit 0
+          fi
+          if command -v prek >/dev/null 2>&1; then
+            prek run --config "$CONFIG" --all-files
+          elif command -v pre-commit >/dev/null 2>&1; then
+            pre-commit run --config "$CONFIG" --all-files
+          else
+            pip install --quiet pre-commit
+            pre-commit run --config "$CONFIG" --all-files
+          fi
+
+  commitlint:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install commitlint
+        run: npm install --no-save @commitlint/cli @commitlint/config-conventional
+
+      - name: Lint commit messages
+        shell: bash
+        run: |
+          CONFIG="${HOME}/.config/pre-commit/commitlintrc.json"
+          if [ -f "$CONFIG" ]; then
+            ARGS=(--config "$CONFIG" --verbose)
+          else
+            ARGS=(--extends @commitlint/config-conventional --verbose)
+          fi
+
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            npx commitlint "${ARGS[@]}" --from "${{ github.event.pull_request.base.sha }}" --to "${{ github.event.pull_request.head.sha }}"
+          elif [ "${{ github.event_name }}" = "push" ] && [ "${{ github.event.before }}" != "0000000000000000000000000000000000000000" ]; then
+            npx commitlint "${ARGS[@]}" --from "${{ github.event.before }}" --to "${{ github.sha }}"
+          else
+            git log -1 --pretty=%B | npx commitlint "${ARGS[@]}"
+          fi
+
+  link-check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Check all clickable links
+        uses: lycheeverse/lychee-action@v2
+        with:
+          args: >-
+            --verbose
+            --no-progress
+            --root-dir ./public
+            --accept 200..299,403,999
+            './public/**/*.html'
+          fail: true
