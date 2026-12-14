@@ -50,11 +50,12 @@ jobs:
           node-version: "22"
 
       - name: Install commitlint
-        run: npm install --no-save @commitlint/cli @commitlint/config-conventional
+        run: npm install --no-save --prefix /tmp/commitlint @commitlint/cli @commitlint/config-conventional
 
       - name: Lint commit messages
         shell: bash
         run: |
+          export PATH="/tmp/commitlint/node_modules/.bin:$PATH"
           CONFIG="${HOME}/.config/pre-commit/commitlintrc.json"
           if [ -f "$CONFIG" ]; then
             ARGS=(--config "$CONFIG" --verbose)
@@ -63,11 +64,11 @@ jobs:
           fi
 
           if [ "${{ github.event_name }}" = "pull_request" ]; then
-            npx commitlint "${ARGS[@]}" --from "${{ github.event.pull_request.base.sha }}" --to "${{ github.event.pull_request.head.sha }}"
+            commitlint "${ARGS[@]}" --from "${{ github.event.pull_request.base.sha }}" --to "${{ github.event.pull_request.head.sha }}"
           elif [ "${{ github.event_name }}" = "push" ] && [ "${{ github.event.before }}" != "0000000000000000000000000000000000000000" ]; then
-            npx commitlint "${ARGS[@]}" --from "${{ github.event.before }}" --to "${{ github.sha }}"
+            commitlint "${ARGS[@]}" --from "${{ github.event.before }}" --to "${{ github.sha }}"
           else
-            git log -1 --pretty=%B | npx commitlint "${ARGS[@]}"
+            git log -1 --pretty=%B | commitlint "${ARGS[@]}"
           fi
 
   link-check:
