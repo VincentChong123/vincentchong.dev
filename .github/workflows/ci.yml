@@ -43,13 +43,17 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      - name: Set up pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
       - name: Set up Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22"
+          cache: "pnpm"
 
-      - name: Install commitlint
-        run: npm install --no-save --prefix /tmp/commitlint @commitlint/cli@21.3.0 @commitlint/config-conventional@21.3.0
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
 
       - name: Lint commit messages
         shell: bash
@@ -60,15 +64,14 @@ jobs:
           PUSH_BEFORE: ${{ github.event.before }}
           PUSH_SHA: ${{ github.sha }}
         run: |
-          export PATH="/tmp/commitlint/node_modules/.bin:$PATH"
           ARGS=(--extends @commitlint/config-conventional --verbose)
 
           if [ "$EVENT_NAME" = "pull_request" ]; then
-            commitlint "${ARGS[@]}" --from "$PR_BASE_SHA" --to "$PR_HEAD_SHA"
+            pnpm exec commitlint "${ARGS[@]}" --from "$PR_BASE_SHA" --to "$PR_HEAD_SHA"
           elif [ "$EVENT_NAME" = "push" ] && [ "$PUSH_BEFORE" != "0000000000000000000000000000000000000000" ]; then
-            commitlint "${ARGS[@]}" --from "$PUSH_BEFORE" --to "$PUSH_SHA"
+            pnpm exec commitlint "${ARGS[@]}" --from "$PUSH_BEFORE" --to "$PUSH_SHA"
           else
-            git log -1 --pretty=%B | commitlint "${ARGS[@]}"
+            git log -1 --pretty=%B | pnpm exec commitlint "${ARGS[@]}"
           fi
 
   link-check:
